@@ -1,4 +1,5 @@
 import os
+import shutil
 from dotenv import load_dotenv
 
 from langchain_community.document_loaders import (
@@ -8,7 +9,7 @@ from langchain_community.document_loaders import (
 
 from langchain_text_splitters import CharacterTextSplitter
 from langchain_chroma import Chroma
-from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from langchain_huggingface import HuggingFaceEmbeddings
 
 
 # Load environment variables
@@ -17,8 +18,6 @@ load_dotenv()
 
 # -------------------- LOAD DOCUMENTS --------------------
 def load_documents(docs_path="docs"):
-    # print("📄 Loading documents...")
-
     if not os.path.exists(docs_path):
         raise FileNotFoundError(f"Path '{docs_path}' does not exist")
 
@@ -33,20 +32,11 @@ def load_documents(docs_path="docs"):
     if not documents:
         raise ValueError("No documents found inside docs folder")
 
-    # print(f"✅ Loaded {len(documents)} documents")
-
-    # for i, doc in enumerate(documents[:3]):
-    #     print(f"\nDocument {i+1}")
-    #     print(f"Source: {doc.metadata['source']}")
-    #     print(f"Preview: {doc.page_content[:100]}...")
-
     return documents
 
 
 # -------------------- SPLIT DOCUMENTS --------------------
 def split_documents(documents, chunk_size=800, chunk_overlap=100):
-    # print("\n✂️ Splitting documents into chunks...")
-
     splitter = CharacterTextSplitter(
         chunk_size=chunk_size,
         chunk_overlap=chunk_overlap
@@ -54,28 +44,22 @@ def split_documents(documents, chunk_size=800, chunk_overlap=100):
 
     chunks = splitter.split_documents(documents)
 
-    # print(f"✅ Created {len(chunks)} chunks")
-
-    # for i, chunk in enumerate(chunks[:3]):
-    #     print(f"\nChunk {i+1}")
-    #     print(f"Source: {chunk.metadata['source']}")
-    #     print(f"Length: {len(chunk.page_content)}")
-    #     print(f"Preview: {chunk.page_content[:100]}...")
-
     return chunks
 
 
 # -------------------- CREATE VECTOR STORE --------------------
-from langchain_core.embeddings import FakeEmbeddings
-from langchain_chroma import Chroma
-
-
 def create_vector_store(chunks, persist_directory="db/chroma_db"):
-    # print("\n🧠 Creating embeddings & storing in ChromaDB (FakeEmbeddings)...")
+    # Delete existing database if it exists
+    if os.path.exists(persist_directory):
+        print(f"🗑️ Deleting existing database at {persist_directory}")
+        shutil.rmtree(persist_directory)
+    
+    print("📦 Creating embeddings...")
+    embeddings = HuggingFaceEmbeddings(
+        model_name="sentence-transformers/all-MiniLM-L6-v2"
+    )
 
-    # ✅ LangChain-only embeddings (no API, no billing)
-    embeddings = FakeEmbeddings(size=768)
-
+    print("💾 Creating vector store...")
     vector_store = Chroma.from_documents(
         documents=chunks,
         embedding=embeddings,
@@ -83,21 +67,23 @@ def create_vector_store(chunks, persist_directory="db/chroma_db"):
         collection_metadata={"hnsw:space": "cosine"}
     )
 
-    # print("--------------Vector store created successfully------------")
-    # print(f"📦 Persisted at: {persist_directory}")
-
+    print(f"✅ Vector store created with {len(chunks)} chunks")
     return vector_store
 
 
 # -------------------- MAIN --------------------
 def main():
-    # print("\n🚀 Starting RAG Data Ingestion Pipeline\n")
+    print("\n🚀 Starting RAG Data Ingestion Pipeline\n")
 
     documents = load_documents()
+    print(f"✅ Loaded {len(documents)} documents")
+    
     chunks = split_documents(documents)
+    print(f"✅ Created {len(chunks)} chunks")
+    
     create_vector_store(chunks)
 
-    # print("\n🎉 INGESTION COMPLETED SUCCESSFULLY")
+    print("\n🎉 INGESTION COMPLETED SUCCESSFULLY")
 
 
 if __name__ == "__main__":
